@@ -1,0 +1,7 @@
+﻿services:
+  - type: web
+    name: ai-guardian
+    runtime: go
+    buildCommand: go build -o ai-guardian .
+    startCommand: ./ai-guardian
+    plan: free

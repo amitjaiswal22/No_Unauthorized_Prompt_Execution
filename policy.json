@@ -1,0 +1,17 @@
+{
+  "version": "1.0",
+  "allowed_tools": [
+    "search_docs",
+    "read_public_file",
+    "get_weather",
+    "list_workspace"
+  ],
+  "blocked_paths": [
+    ".env",
+    ".ssh",
+    "id_rsa",
+    "credentials.json",
+    "AppData\\Local\\Google\\Chrome"
+  ],
+  "max_entropy_threshold": 4.5
+}
