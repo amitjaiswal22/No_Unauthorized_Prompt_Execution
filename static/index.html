@@ -4,6 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>NOPE — AI Security Firewall</title>
+  <link rel="icon" type="image/png" href="/logo.png" />
   <style>
     :root {
       --bg: #f4f6f9; --sidebar: #ffffff; --panel: #ffffff; --panel-alt: #f8fafc;
@@ -107,8 +108,13 @@
     <aside class="sidebar">
       <div>
         <div class="brand">
-          <div class="brand-title">NOPE</div>
-          <div class="brand-sub">No Unauthorized Prompt Execution<br/>AI Security Firewall</div>
+          <a href="https://NOPE.com" target="_blank" rel="noopener noreferrer" style="display:flex;align-items:center;gap:10px;text-decoration:none;color:inherit;">
+            <img src="/logo.png" alt="NOPE logo" style="width:36px;height:36px;border-radius:6px;object-fit:contain;background:#ffffff;padding:2px;" />
+            <div>
+              <div class="brand-title" style="font-size:16px;line-height:1.1;">NOPE.com</div>
+              <div class="brand-sub" style="margin-top:2px;">AI Security Firewall</div>
+            </div>
+          </a>
         </div>
         <button class="nav-btn active" onclick="switchView('inspector', this)"><span>Test an AI Request</span></button>
         <button class="nav-btn" onclick="switchView('batch', this)"><span>Bulk Tool Audit</span></button>
