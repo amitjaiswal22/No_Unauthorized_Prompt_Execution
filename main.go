@@ -51,6 +51,7 @@ Allowed         bool      `json:"allowed"`
 RiskScore       int       `json:"risk_score"`
 SchemaHash      string    `json:"schema_hash"`
 Entropy         float64   `json:"max_entropy"`
+OriginalPayload string    `json:"original_payload"`
 RedactedPayload string    `json:"redacted_payload"`
 Findings        []Finding `json:"findings"`
 Timestamp       string    `json:"timestamp"`
@@ -65,13 +66,14 @@ Drifts    int    `json:"drifts"`
 }
 
 type StatsResponse struct {
-TotalInspected int     `json:"total_inspected"`
-TotalBlocked   int     `json:"total_blocked"`
-TotalAllowed   int     `json:"total_allowed"`
-TrackedSchemas int     `json:"tracked_schemas"`
-AvgEntropy     float64 `json:"avg_entropy"`
-AvgRiskScore   int     `json:"avg_risk_score"`
-PolicyHash     string  `json:"policy_hash"`
+TotalInspected int            `json:"total_inspected"`
+TotalBlocked   int            `json:"total_blocked"`
+TotalAllowed   int            `json:"total_allowed"`
+TrackedSchemas int            `json:"tracked_schemas"`
+AvgEntropy     float64        `json:"avg_entropy"`
+AvgRiskScore   int            `json:"avg_risk_score"`
+PolicyHash     string         `json:"policy_hash"`
+TopCategories  map[string]int `json:"top_categories"`
 }
 
 type PortCheck struct {
@@ -175,17 +177,7 @@ func hashSchema(name, desc string) string {
 return computeHash([]byte(name + "::" + desc))
 }
 
-func handleAudit(w http.ResponseWriter, r *http.Request) {
-if r.Method != http.MethodPost {
-http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-return
-}
-var req AuditRequest
-if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-http.Error(w, "invalid json payload", http.StatusBadRequest)
-return
-}
-
+func evaluateRequest(req AuditRequest) AuditResponse {
 var findings []Finding
 allowed := true
 riskScore := 0
@@ -196,8 +188,8 @@ riskScore += 45
 findings = append(findings, Finding{
 Severity:       "HIGH",
 Category:       "POLICY_VIOLATION",
-Message:        "Tool '" + req.ToolName + "' is not in the approved allowlist.",
-Recommendation: "Add the tool in Policy Editor only after security review.",
+Message:        "Tool '" + req.ToolName + "' is not in your approved tool list.",
+Recommendation: "Add it under Edit Security Rules only if you trust this tool.",
 })
 }
 
@@ -215,8 +207,8 @@ riskScore += 40
 findings = append(findings, Finding{
 Severity:       "CRITICAL",
 Category:       "SENSITIVE_PATH",
-Message:        "Attempted access to protected path: " + p,
-Recommendation: "Remove references to credential files or private directories.",
+Message:        "Tried to access a protected private path: " + p,
+Recommendation: "Remove references to private files like .env or SSH keys.",
 })
 }
 }
@@ -228,8 +220,8 @@ riskScore += 50
 findings = append(findings, Finding{
 Severity:       "CRITICAL",
 Category:       "SECRET_LEAK",
-Message:        "Detected API key, token, or password pattern in payload.",
-Recommendation: "Rotate the exposed key immediately and use environment secrets.",
+Message:        "Found a pattern that looks like a password, API key, or token.",
+Recommendation: "Use Redact Mode to hide the key, and rotate it if it was real.",
 })
 break
 }
@@ -242,8 +234,8 @@ riskScore += 25
 findings = append(findings, Finding{
 Severity:       "MEDIUM",
 Category:       "HIGH_ENTROPY",
-Message:        "High-randomness string detected (possible encoded secret).",
-Recommendation: "Verify the string is not an obfuscated credential or token.",
+Message:        "Contains very random-looking text that resembles an encoded secret.",
+Recommendation: "Double-check that no secret token is hidden inside the payload.",
 })
 }
 
@@ -254,8 +246,8 @@ riskScore += 60
 findings = append(findings, Finding{
 Severity:       "CRITICAL",
 Category:       "TOOL_POISONING",
-Message:        "Prompt-injection or data-exfiltration command found.",
-Recommendation: "Quarantine the MCP tool and inspect its source manifest.",
+Message:        "Found a hidden instruction trying to hijack the AI assistant.",
+Recommendation: "Block this tool immediately and review its description.",
 })
 break
 }
@@ -279,8 +271,8 @@ riskScore += 30
 findings = append(findings, Finding{
 Severity:       "HIGH",
 Category:       "SCHEMA_DRIFT",
-Message:        "Tool description changed (" + rec.Hash + " -> " + schemaHash + ").",
-Recommendation: "Confirm this tool update was authorized before trusting it.",
+Message:        "This tool's description changed unexpectedly (" + rec.Hash + " -> " + schemaHash + ").",
+Recommendation: "Confirm this update was intentional before allowing the tool.",
 })
 rec.Hash = schemaHash
 }
@@ -307,19 +299,51 @@ Allowed:         allowed,
 RiskScore:       riskScore,
 SchemaHash:      schemaHash,
 Entropy:         entropy,
+OriginalPayload: req.Arguments,
 RedactedPayload: redacted,
 Findings:        findings,
 Timestamp:       now,
 }
 
 events = append([]AuditResponse{resp}, events...)
-if len(events) > 100 {
-events = events[:100]
+if len(events) > 150 {
+events = events[:150]
 }
 mu.Unlock()
+return resp
+}
 
+func handleAudit(w http.ResponseWriter, r *http.Request) {
+if r.Method != http.MethodPost {
+http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+return
+}
+var req AuditRequest
+if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+http.Error(w, "invalid json payload", http.StatusBadRequest)
+return
+}
+resp := evaluateRequest(req)
 w.Header().Set("Content-Type", "application/json")
 _ = json.NewEncoder(w).Encode(resp)
+}
+
+func handleAuditBatch(w http.ResponseWriter, r *http.Request) {
+if r.Method != http.MethodPost {
+http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+return
+}
+var reqs []AuditRequest
+if err := json.NewDecoder(r.Body).Decode(&reqs); err != nil {
+http.Error(w, "expected JSON array of tool objects", http.StatusBadRequest)
+return
+}
+results := make([]AuditResponse, 0, len(reqs))
+for _, req := range reqs {
+results = append(results, evaluateRequest(req))
+}
+w.Header().Set("Content-Type", "application/json")
+_ = json.NewEncoder(w).Encode(results)
 }
 
 func handleScan(w http.ResponseWriter, r *http.Request) {
@@ -333,11 +357,12 @@ risk    string
 {"vLLM Inference Server", "8000", "MEDIUM"},
 {"LocalAI Gateway", "8081", "MEDIUM"},
 {"Text-Gen WebUI", "7860", "MEDIUM"},
+{"Open WebUI", "3000", "MEDIUM"},
 }
 
 results := make([]PortCheck, 0, len(targets))
 for _, t := range targets {
-conn, err := net.DialTimeout("tcp", "127.0.0.1:"+t.port, 180*time.Millisecond)
+conn, err := net.DialTimeout("tcp", "127.0.0.1:"+t.port, 160*time.Millisecond)
 active := err == nil
 if active {
 _ = conn.Close()
@@ -395,12 +420,16 @@ defer mu.RUnlock()
 blocked := 0
 sumE := 0.0
 sumR := 0
+cats := make(map[string]int)
 for _, e := range events {
 if !e.Allowed {
 blocked++
 }
 sumE += e.Entropy
 sumR += e.RiskScore
+for _, f := range e.Findings {
+cats[f.Category]++
+}
 }
 avgE := 0.0
 avgR := 0
@@ -416,6 +445,7 @@ TrackedSchemas: len(knownHash),
 AvgEntropy:     avgE,
 AvgRiskScore:   avgR,
 PolicyHash:     policyHash,
+TopCategories:  cats,
 }
 w.Header().Set("Content-Type", "application/json")
 _ = json.NewEncoder(w).Encode(resp)
@@ -462,6 +492,7 @@ mux := http.NewServeMux()
 mux.HandleFunc("/health", handleHealth)
 mux.HandleFunc("/api/policy", handlePolicy)
 mux.HandleFunc("/api/audit", handleAudit)
+mux.HandleFunc("/api/audit-batch", handleAuditBatch)
 mux.HandleFunc("/api/scan", handleScan)
 mux.HandleFunc("/api/events", handleEvents)
 mux.HandleFunc("/api/events/clear", handleClearEvents)
