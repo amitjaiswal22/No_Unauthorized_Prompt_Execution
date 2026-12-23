@@ -1,24 +1,31 @@
-# NOPE — No Unauthorized Prompt Execution
+# NOPE
 
-A zero-dependency, single-binary Go runtime firewall for AI agents and Model Context Protocol (MCP) tools. NOPE inspects tool definitions and arguments before execution—blocking leaked credentials, sensitive file access, unauthorized tools, and prompt-injection attacks.
+No Unauthorized Prompt Execution. A standalone Go firewall and local web console for inspecting AI agent and MCP tool requests before they run.
 
-## What It Does
-- Allowlist Policy Enforcement: Only approved tools defined in policy.json can execute.
-- Secret DLP & Redaction Mode: Detects API keys, AWS keys, JWTs, passwords, and high-entropy tokens—with Block or Before/After Redact modes.
-- Prompt-Hijack & Tool-Poisoning Detection: Flags hidden instructions inside MCP tool descriptions and arguments.
-- Bulk MCP Manifest Audit (/api/audit-batch): Paste a tools/list JSON array to audit multiple tools in one click.
-- SHA-256 Tool Fingerprinting: Tracks baseline tool hashes to alert on silent schema changes.
-- Local Shadow AI Port Scanner (/api/scan): Scans common local LLM ports (11434 Ollama, 1234 LM Studio, 8000 vLLM, 8081 LocalAI, 7860 Text-Gen WebUI, 3000 Open WebUI).
-- Embedded Security Console: Single binary built with //go:embed—light/dark mode, live policy editing, and CSV/JSON export.
+## Features
+- Policy allowlist enforcement using policy.json
+- Secret detection (API keys, AWS keys, JWTs, passwords) with Block and Redact modes
+- Shannon entropy check for high-randomness tokens
+- Prompt-injection checks on tool descriptions and arguments
+- Bulk MCP manifest audit endpoint (POST /api/audit-batch)
+- SHA-256 tool schema fingerprinting to flag unexpected description changes
+- Local LLM port scanner (GET /api/scan) for Ollama, LM Studio, vLLM, LocalAI, Text-Gen WebUI, and Open WebUI
+- Embedded UI (//go:embed) with live policy editing, telemetry search/filtering, and CSV/JSON export
 
-## Quick Start
-- Run from source: go run .
-- Run tests: go test -v ./...
-- Build standalone binary: go build -o nope.exe . && ./nope.exe
+## Build & Run
+- Run: go run .
+- Test: go test -v ./...
+- Build: go build -o nope.exe .
 
-Open http://localhost:8080 and click Run Full Demo (4 Tests).
+Runs on http://localhost:8080 by default (configurable via PORT).
 
-## Deploy Free on Render
-1. Push this repository to GitHub.
-2. On render.com, click New + -> Web Service and select this repo.
-3. Render automatically uses render.yaml (go build -o nope . and ./nope) on the Free plan.
+## Endpoints
+- POST /api/audit
+- POST /api/audit-batch
+- GET /api/scan
+- GET/PUT /api/policy
+- GET /api/events
+- POST /api/events/clear
+- GET /api/schemas
+- GET /api/stats
+- GET /health
