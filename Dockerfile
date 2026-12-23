@@ -1,13 +1,12 @@
-﻿FROM golang:1.23-alpine AS builder
+FROM golang:1.23-alpine AS builder
 WORKDIR /app
-COPY go.mod main.go ./
-RUN go build -o ai-guardian .
+COPY go.mod main.go policy.json ./
+COPY static ./static
+RUN go build -o nope .
 
 FROM alpine:3.20
 WORKDIR /app
-COPY --from=builder /app/ai-guardian .
-COPY policy.json .
-COPY static ./static
+COPY --from=builder /app/nope .
 ENV PORT=8080
 EXPOSE 8080
-CMD ["./ai-guardian"]
+CMD ["./nope"]
